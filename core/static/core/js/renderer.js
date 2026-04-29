@@ -1,4 +1,4 @@
-﻿// =========================================================
+// =========================================================
 // FIREBASE CONFIGURATION (PLACEHOLDER)
 // =========================================================
 // FIXME: User instructions:
@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Note: In future, replace this with Firebase Auth call
         if (u === HARDCODED_USER && p === HARDCODED_PASS) {
             console.log("Login Success");
-            switchView('home');
+            window.location.href = viewPaths.home;
         } else {
             console.log("Login Failed");
             showModal('error');
@@ -646,7 +646,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- BACKEND SYNC ---
-    window.syncWithBackend = function(action, entity, payload) {
+    window.syncWithBackend = function (action, entity, payload) {
         const baseUrl = API_RESOURCE_MAP[entity];
         if (!baseUrl) {
             return Promise.reject(new Error(`Unsupported entity: ${entity}`));
@@ -1033,8 +1033,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     </thead>
                     <tbody>
                         ${currentData.map(item => {
-            const stockStatus = getStockStatus(item.stock);
-            return `
+                const stockStatus = getStockStatus(item.stock);
+                return `
                         <tr>
                             <td style="text-align: left">${item.id}</td>
                             <td style="text-align: left"><span class="entity-main-text">${item.name}</span></td>
@@ -1050,7 +1050,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             </td>
                         </tr>
                         `;
-        }).join('')}
+            }).join('')}
                     </tbody>
                 </table>
             `;
@@ -1716,58 +1716,69 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- POST SAVE LOGIC (Search & Focus) ---
     function handlePostSave(type, id) {
-        let searchInputSelector = '';
-        let renderFunc = null;
-        let dataList = null;
-        let keys = [];
+        // ALWAYS REFERSH PRODUCT DATA TO UPDATE INVENTORY & EXPIRY
+        fetch('/api/products/')
+            .then(res => res.json())
+            .then(data => {
+                const rows = Array.isArray(data) ? data : (data.results || []);
+                productData = rows.map(item => ({ ...item, id: item.id || item.code }));
+                
+                let searchInputSelector = '';
+                let renderFunc = null;
+                let dataList = null;
+                let keys = [];
 
-        if (type === 'products') {
-            searchInputSelector = '#page-products .search-input';
-            renderFunc = renderProducts;
-            dataList = productData;
-            keys = ['id', 'name'];
-        } else if (type === 'customers') {
-            searchInputSelector = '#page-customers .search-input';
-            renderFunc = renderCustomers;
-            dataList = customerData;
-            keys = ['code', 'name', 'phone'];
-        } else if (type === 'suppliers') {
-            searchInputSelector = '#page-suppliers .search-input';
-            renderFunc = renderSuppliers;
-            dataList = supplierData;
-            keys = ['code', 'name', 'phone'];
-        } else if (type === 'sales') {
-            searchInputSelector = '#page-pos .search-input';
-            renderFunc = renderSales;
-            dataList = salesData;
-            keys = ['id', 'customer', 'phone'];
-        } else if (type === 'imports') {
-            searchInputSelector = '#page-import .search-input';
-            renderFunc = renderImports;
-            dataList = importData;
-            keys = ['id', 'supplier', 'phone'];
-        }
-        const input = document.querySelector(searchInputSelector);
-        if (input) {
-            input.value = id;
+                if (type === 'products') {
+                    searchInputSelector = '#page-products .search-input';
+                    renderFunc = renderProducts;
+                    dataList = productData;
+                    keys = ['id', 'name'];
+                } else if (type === 'customers') {
+                    searchInputSelector = '#page-customers .search-input';
+                    renderFunc = renderCustomers;
+                    dataList = customerData;
+                    keys = ['code', 'name', 'phone'];
+                } else if (type === 'suppliers') {
+                    searchInputSelector = '#page-suppliers .search-input';
+                    renderFunc = renderSuppliers;
+                    dataList = supplierData;
+                    keys = ['code', 'name', 'phone'];
+                } else if (type === 'sales') {
+                    searchInputSelector = '#page-pos .search-input';
+                    renderFunc = renderSales;
+                    dataList = salesData;
+                    keys = ['id', 'customer', 'phone'];
+                } else if (type === 'imports') {
+                    searchInputSelector = '#page-import .search-input';
+                    renderFunc = renderImports;
+                    dataList = importData;
+                    keys = ['id', 'supplier', 'phone'];
+                }
 
-            const keyword = id;
-            const filtered = filterData(dataList, keyword, keys);
+                // If user was searching for a product, preserve it
+                if (type === 'products' || type === 'sales' || type === 'imports') {
+                   // When doing sales/imports, the product stock changes, so update it in view
+                   filteredProductData = [...productData];
+                   renderProducts();
+                   renderProductInventoryManagement();
+                   renderProductExpiryManagement();
+                }
 
-            if (type === 'products') filteredProductData = filtered;
-            else if (type === 'customers') filteredCustomerData = filtered;
-            else if (type === 'suppliers') filteredSupplierData = filtered;
-            else if (type === 'sales') filteredSalesData = filtered;
-            else if (type === 'imports') filteredImportData = filtered;
+                const input = document.querySelector(searchInputSelector);
+                if (input && type) {
+                    input.value = id;
+                    const keyword = id;
+                    const filtered = filterData(dataList, keyword, keys);
 
-            if (type === 'products') currentPageProducts = 1;
-            else if (type === 'customers') currentPageCustomers = 1;
-            else if (type === 'suppliers') currentPageSuppliers = 1;
-            else if (type === 'sales') currentPageSales = 1;
-            else if (type === 'imports') currentPageImport = 1;
+                    if (type === 'products') filteredProductData = filtered;
+                    else if (type === 'customers') filteredCustomerData = filtered;
+                    else if (type === 'suppliers') filteredSupplierData = filtered;
+                    else if (type === 'sales') filteredSalesData = filtered;
+                    else if (type === 'imports') filteredImportData = filtered;
 
-            if (renderFunc) renderFunc();
-        }
+                    if (renderFunc) renderFunc();
+                }
+            });
     }
 
 
@@ -2772,6 +2783,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Switch View (Hide main product list, show sub-view)
                 // Note: We stay in "Products" tab active state visually in nav
                 document.getElementById('page-products').classList.add('icon-hidden'); // Main list
+                
+                // Reset product filter so sub-view shows all products
+                filteredProductData = [...productData];
+                const subSearchInputs = document.querySelectorAll('#page-product-price .search-input, #page-product-inventory .search-input, #page-product-expiry .search-input');
+                subSearchInputs.forEach(i => { if(i) i.value = ''; });
 
                 if (index === 0) {
                     // Price
@@ -2799,6 +2815,12 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('page-product-expiry').classList.add('icon-hidden');
             // Show main product view
             document.getElementById('page-products').classList.remove('icon-hidden');
+            
+            // Reset product filter so main view shows all products
+            filteredProductData = [...productData];
+            const mainSearch = document.querySelector('#page-products .search-input');
+            if (mainSearch) mainSearch.value = '';
+            
             renderProducts(); // Refresh
         });
     });
@@ -3479,8 +3501,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         </thead>
                         <tbody>
                             ${productData.map(p => {
-                                const stockStatus = getStockStatus(p.stock);
-                                return `
+            const stockStatus = getStockStatus(p.stock);
+            return `
                                 <tr>
                                     <td style="padding:10px;">${p.id}</td>
                                     <td>${p.name}</td>
@@ -3495,7 +3517,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     </td>
                                 </tr>
                             `;
-                            }).join('')}
+        }).join('')}
                         </tbody>
                     </table>
                 </div>
